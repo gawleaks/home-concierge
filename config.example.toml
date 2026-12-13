@@ -1,0 +1,48 @@
+# Home Concierge config. Copy to config.toml (not in git) and change it for your environment.
+# The LXC uses /etc/home-concierge/config.toml, set with HOME_CONCIERGE_CONFIG.
+# Secrets are not in this file: `*_env` keys give the environment variable names.
+# Sections with only default values ([redis], [stt]) can be omitted.
+
+[redis]
+host = "localhost"
+port = 6379
+db = 0                                     # another number keeps the streams apart from other apps
+
+[database]
+path = "data/home-concierge.db"            # LXC: "/var/lib/home-concierge/home-concierge.db"
+
+[audio]
+storage_dir = "data/audio"                 # LXC: "/var/lib/home-concierge/audio"
+
+[audio.retention]
+max_files = 500
+max_total_mb = 2048
+
+[stt]
+uri = "tcp://0.0.0.0:10300"
+model = "small"                            # "tiny" and "base" make too many errors in Polish
+language = "pl"
+device = "cpu"
+compute_type = "int8"
+beam_size = 5
+
+[llm]
+provider = "opencode"                              # or "llamacpp"
+base_url = "https://opencode.ai/inference/go/v1"   # llamacpp: "http://<host>:8080/v1"
+# model = "<model id from /models>"                # optional; first model when omitted
+api_key_env = "OPENCODE_API_KEY"                   # omit for llamacpp
+timeout_s = 30
+
+[home_assistant]
+url = "http://192.168.178.40:8123"
+token_env = "HOME_ASSISTANT_TOKEN"
+notify_entities = ["notify.iphone_gawleaks"]
+
+# The LLM chooses a list for each task by its description. The first list is the default.
+[[home_assistant.todo_lists]]
+entity = "todo.powiadomienia"
+description = "Everything that is not shopping: appointments, calls, errands, reminders"
+
+[[home_assistant.todo_lists]]
+entity = "todo.shopping_list"
+description = "Things to buy: food, household and shop items"

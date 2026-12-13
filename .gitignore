@@ -1,0 +1,16 @@
+# Per-environment config and secrets
+config.toml
+.env
+data/
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+# macOS
+.DS_Store
+
+.vscode
