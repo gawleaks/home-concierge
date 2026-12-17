@@ -226,7 +226,7 @@ For each task, `dispatch` calls two Home Assistant services through the REST API
    - list with `SET_DUE_DATETIME_ON_ITEM` (flag 32), date and time: `due_datetime` = `2026-12-14 10:00:00`;
    - list with `SET_DUE_DATE_ON_ITEM` (flag 16): `due_date`, and the time in the text: "Iść do lekarza (10:00)";
    - list with neither (Shopping List): "Kup mleko (2026-12-14)" or "Iść do lekarza (2026-12-14 10:00)".
-2. **Notification:** `notify.send_message` with `entity_id` = the configured notify entities, `title` = "Home Concierge", `message` = "Added to <list name>: <task text>". Send it only after step 1 succeeds.
+2. **Notification:** `notify.send_message` with `entity_id` = the configured notify entities, `title` = "Home Concierge", `message` = "Added to <list name>: <task text>". Send it only after step 1 succeeds. For a list in `[home_assistant.reminders] todo_lists`, the success notification goes to the Companion app action instead and adds an Apple Reminder when tapped (section 9).
 
 Result rules:
 
@@ -240,7 +240,7 @@ Code: `dispatch.py` (`process` for one task, `run`); Home Assistant calls in `ho
 
 ## 9. Notifications
 
-One notification for each task. All notifications use `notify.send_message` to the configured notify entities, with the title "Home Concierge".
+One notification for each task. All notifications use `notify.send_message` to the configured notify entities, with the title "Home Concierge". The exception is Apple Reminders, below.
 
 | Event | Sent by | Message |
 |-------|---------|---------|
@@ -253,6 +253,15 @@ One notification for each task. All notifications use `notify.send_message` to t
 - Each notification is recorded in `dispatch_attempts` (`action` = `notify`) when it belongs to a task. Notifications without a task are only logged.
 - A failed notification is logged. It never changes the status of a task or a transcription.
 - STT failures are not notified. Home Assistant shows them in the Assist pipeline debug view.
+
+### Apple Reminders
+
+Apple Reminders has no public API, and since iOS 13 it does not sync through CalDAV, so Home Assistant cannot add a reminder. An iOS Shortcut on the iPhone adds it. The user starts the Shortcut by tapping the notification.
+
+- Used when `[home_assistant.reminders]` is in the config and the item was added to one of its `todo_lists`. Other lists and failures keep `notify.send_message`.
+- `dispatch` calls `notify.<notify_service>` (for example `notify.mobile_app_iphone_gawleaks`): `notify.send_message` does not accept `data`. The message is the same "Added to ..." text, and `data.shortcut` is `{"name": <shortcut>, "input": "text", "text": <JSON>}`. The JSON is `{"text": <task text>, "due": "YYYY-MM-DD HH:MM"}`; `due` is missing when the task has no date, and a date without a time gets `default_time` (07:00).
+- The `dispatch_attempts` target is `notify.<notify_service>`. After the Shortcut runs, the Companion app fires `ios.shortcut_run` with `status` and `error`; `dispatch` does not read it.
+- The Shortcut "Dodaj przypomnienie" (iOS 27): Get Dictionary from the Shortcut Input; get `text` and `due`; if `due` has any value, Get Dates from `due` and Add New Reminder with Alert, trigger type date (not "Godzina", which keeps only the time), value = the dates; otherwise Add New Reminder without an alert.
 
 ## 10. Home Assistant setup
 

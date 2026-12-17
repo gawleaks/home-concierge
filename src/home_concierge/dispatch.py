@@ -4,18 +4,30 @@ import logging
 import os
 from collections.abc import Callable, Mapping
 from contextlib import closing
-from datetime import date, time
+from dataclasses import dataclass
+from datetime import date, datetime, time
 from functools import partial
 from pathlib import Path
 
 from home_concierge import database, messages
 from home_concierge import home_assistant as ha
-from home_concierge.config import Config
+from home_concierge.config import Config, RemindersConfig
 from home_concierge.json_http import HttpError
 
 _LOG = logging.getLogger(__name__)
 
 GROUP = "dispatch"
+
+
+@dataclass(frozen=True, slots=True)
+class Reminders:
+    """Success notifications that add an Apple Reminder when tapped.
+
+    `send` is `(message, shortcut data)` -> sends the notification; raises HttpError.
+    """
+
+    config: RemindersConfig
+    send: Callable[[str, Mapping[str, str]], None]
 
 
 def process(
@@ -26,6 +38,7 @@ def process(
     add_item: Callable[[ha.TodoList, str, date | None, time | None], None],
     notify: Callable[[str], None],
     notify_target: str,
+    reminders: Reminders | None = None,
 ) -> None:
     """Add one task to its todo list, notify the result and record both calls.
 
@@ -40,6 +53,8 @@ def process(
             HttpError on failure.
         notify: Sends a notification text; raises HttpError on failure.
         notify_target: The notify entities, stored with the notify attempt.
+        reminders: When the item is added to one of its lists, the notification goes
+            through `reminders.send` and runs the Shortcut, in place of `notify`.
     """
     with closing(database.connect(database_path)) as connection:
         record = database.task(connection, task_id)
@@ -54,7 +69,15 @@ def process(
         when = " ".join(filter(None, [record["due_date"], record["due_time"]]))
         what = f"{text} ({when})" if when else text
         message = f"Could not add: {what}" if todo_error else f"Added to {todo.name}: {what}"
-        notify_error = _error_of(partial(notify, message))
+        if todo_error is None and reminders and todo.entity_id in reminders.config.todo_lists:
+            at = reminders.config.default_time if due_time is None else due_time
+            due = None if due_date is None else datetime.combine(due_date, at)
+            shortcut = ha.shortcut_data(reminders.config.shortcut, text, due)
+            send = partial(reminders.send, message, shortcut)
+            target = f"notify.{reminders.config.notify_service}"
+        else:
+            send, target = partial(notify, message), notify_target
+        notify_error = _error_of(send)
         with connection:
             database.insert_dispatch_attempt(
                 connection, task_id=task_id, action="todo", target=todo.entity_id, error=todo_error
@@ -63,7 +86,7 @@ def process(
                 connection,
                 task_id=task_id,
                 action="notify",
-                target=notify_target,
+                target=target,
                 error=notify_error,
             )
             database.set_task_status(connection, task_id, "failed" if todo_error else "dispatched")
@@ -96,6 +119,7 @@ def run(config: Config, env: Mapping[str, str] = os.environ) -> None:
     for todo in todo_lists.values():
         _LOG.info("Todo list %s: %s", todo.entity_id, todo)
     entities = config.home_assistant.notify_entities
+    reminders = config.home_assistant.reminders
     handle = partial(
         process,
         database_path=config.database.path,
@@ -103,5 +127,10 @@ def run(config: Config, env: Mapping[str, str] = os.environ) -> None:
         add_item=home_assistant.add_todo_item,
         notify=partial(home_assistant.notify, entities),
         notify_target=",".join(entities),
+        reminders=None
+        if reminders is None
+        else Reminders(
+            reminders, partial(home_assistant.notify_shortcut, reminders.notify_service)
+        ),
     )
     messages.consume(messages.connect(config.redis), messages.TASKS, GROUP, handle)

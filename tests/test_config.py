@@ -1,4 +1,5 @@
 from collections.abc import Callable
+from datetime import time
 from pathlib import Path
 
 import pytest
@@ -43,6 +44,12 @@ def test_example_config_is_valid() -> None:
         "todo.powiadomienia",
         "todo.shopping_list",
     ]
+    assert loaded.home_assistant.reminders == config.RemindersConfig(
+        notify_service="mobile_app_iphone_gawleaks",
+        todo_lists=("todo.powiadomienia",),
+        shortcut="Dodaj przypomnienie",
+        default_time=time(7, 0),
+    )
 
 
 def test_defaults_fill_omitted_sections_and_keys(tmp_path: Path) -> None:
@@ -52,6 +59,7 @@ def test_defaults_fill_omitted_sections_and_keys(tmp_path: Path) -> None:
     assert loaded.redis == config.RedisConfig()
     assert loaded.audio.retention == config.AudioRetention()
     assert loaded.llm.model is None
+    assert loaded.home_assistant.reminders is None
 
 
 @pytest.mark.parametrize(
@@ -68,6 +76,12 @@ def test_defaults_fill_omitted_sections_and_keys(tmp_path: Path) -> None:
         (
             lambda t: "audio = 1\n" + t.replace('[audio]\nstorage_dir = "audio"\n', ""),
             "audio: expected a table",
+        ),
+        (
+            lambda t: (
+                t + "[home_assistant.reminders]\nnotify_service = 'x'\ntodo_lists = ['todo.x']\n"
+            ),
+            "use lists from todo_lists",
         ),
         (lambda t: "x = 1\n" + t, "[top level] unknown keys: x"),
         (lambda t: t + "[", "config.toml:"),

@@ -1,10 +1,14 @@
-from collections.abc import Callable
+import json
+from collections.abc import Callable, Mapping
 from contextlib import closing
 from datetime import date, time
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 from home_concierge import database, dispatch
+from home_concierge.config import RemindersConfig
 from home_concierge.home_assistant import TodoList
 from home_concierge.json_http import HttpError
 
@@ -69,6 +73,7 @@ def _process(
     path: Path,
     add_item: Callable[[TodoList, str, date | None, time | None], None],
     notify: Callable[[str], None],
+    reminders: dispatch.Reminders | None = None,
 ) -> None:
     dispatch.process(
         1,
@@ -77,7 +82,13 @@ def _process(
         add_item=add_item,
         notify=notify,
         notify_target="notify.a,notify.b",
+        reminders=reminders,
     )
+
+
+REMINDERS = RemindersConfig(
+    notify_service="mobile_app_phone", todo_lists=("todo.home",), default_time=time(7)
+)
 
 
 ATTEMPTS = "SELECT action, target, status, error FROM dispatch_attempts ORDER BY id"
@@ -147,3 +158,46 @@ def test_dispatched_task_is_skipped(tmp_path: Path) -> None:
 
     assert added == ["Kup mleko"]
     assert len(_rows(path, ATTEMPTS)) == 2
+
+
+@pytest.mark.parametrize(
+    ("due_time", "due"), [(time(10), "2026-12-14 10:00"), (None, "2026-12-14 07:00")]
+)
+def test_reminder_list_notification_runs_the_shortcut(
+    tmp_path: Path, due_time: time | None, due: str
+) -> None:
+    path = _database_with_task(tmp_path, date(2026, 12, 14), due_time, "todo.home")
+    sent: list[tuple[str, Mapping[str, str]]] = []
+    notified: list[str] = []
+
+    _process(
+        path,
+        _no_op,
+        notified.append,
+        dispatch.Reminders(REMINDERS, lambda message, data: sent.append((message, data))),
+    )
+
+    assert notified == []
+    [(message, data)] = sent
+    assert message.startswith("Added to Dom: Kup mleko")
+    assert data["name"] == "Dodaj przypomnienie"
+    assert json.loads(data["text"]) == {"text": "Kup mleko", "due": due}
+    assert _rows(path, ATTEMPTS)[1] == ("notify", "notify.mobile_app_phone", "succeeded", None)
+
+
+@pytest.mark.parametrize(
+    ("todo_entity", "add_item"), [("todo.shopping_list", _no_op), ("todo.home", _failing)]
+)
+def test_other_list_or_failed_item_uses_plain_notification(
+    tmp_path: Path, todo_entity: str, add_item: Callable[..., None]
+) -> None:
+    path = _database_with_task(tmp_path, todo_entity=todo_entity)
+    sent: list[str] = []
+    notified: list[str] = []
+
+    _process(
+        path, add_item, notified.append, dispatch.Reminders(REMINDERS, lambda m, d: sent.append(m))
+    )
+
+    assert sent == []
+    assert len(notified) == 1

@@ -1,8 +1,9 @@
 """Home Assistant REST API: states and service calls with a long-lived access token."""
 
+import json
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import date, time
+from datetime import date, datetime, time
 from functools import partial
 from typing import Any
 
@@ -57,6 +58,18 @@ class HomeAssistant:
             {"entity_id": list(entities), "title": TITLE, "message": message},
         )
 
+    def notify_shortcut(self, service: str, message: str, shortcut: Mapping[str, str]) -> None:
+        """Send `message` with the Companion app action `notify.<service>`.
+
+        Only this action accepts `data`, which `notify.send_message` does not. Tapping the
+        notification runs the iOS Shortcut given by `shortcut` (see `shortcut_data`).
+        """
+        self.call_service(
+            "notify",
+            service,
+            {"title": TITLE, "message": message, "data": {"shortcut": dict(shortcut)}},
+        )
+
     def todo_list(self, entity_id: str) -> TodoList:
         """Name and due date support of a todo list, from its state."""
         attributes = self.state(entity_id).get("attributes", {})
@@ -97,6 +110,17 @@ def todo_item(
         suffix = f" ({clock})" if clock else ""
         return item | {"item": text + suffix, "due_date": due_date.isoformat()}
     return item | {"item": f"{text} ({' '.join(filter(None, [due_date.isoformat(), clock]))})"}
+
+
+def shortcut_data(name: str, text: str, due: datetime | None) -> dict[str, str]:
+    """`data.shortcut` that runs the iOS Shortcut `name` with one JSON text as its input.
+
+    The Companion app passes these keys to `shortcuts://x-callback-url/run-shortcut`.
+    For example: `{"name": "Dodaj przypomnienie", "input": "text",
+    "text": '{"text": "Iść do lekarza", "due": "2026-12-14 10:00"}'}`.
+    """
+    payload = {"text": text} | ({} if due is None else {"due": f"{due:%Y-%m-%d %H:%M}"})
+    return {"name": name, "input": "text", "text": json.dumps(payload, ensure_ascii=False)}
 
 
 def connect(config: HomeAssistantConfig, env: Mapping[str, str]) -> HomeAssistant:

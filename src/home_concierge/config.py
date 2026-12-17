@@ -9,6 +9,7 @@ import os
 import tomllib
 from collections.abc import Mapping
 from dataclasses import MISSING, dataclass, field, fields, is_dataclass
+from datetime import time
 from pathlib import Path
 from types import UnionType
 from typing import Literal, get_args, get_origin, get_type_hints
@@ -89,17 +90,33 @@ class TodoListConfig:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class RemindersConfig:
+    """Apple Reminders through an iOS Shortcut that runs when the notification is tapped.
+
+    For a task added to one of `todo_lists`, the success notification goes to the Companion
+    app action `notify.<notify_service>` with the Shortcut `shortcut`. A task with a date
+    and no time gets an alert at `default_time`.
+    """
+
+    notify_service: str
+    todo_lists: tuple[str, ...]
+    shortcut: str = "Dodaj przypomnienie"
+    default_time: time = time(7, 0)
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class HomeAssistantConfig:
     """Home Assistant REST API, todo lists and notification targets.
 
     `token_env` names the variable with the long-lived access token. The first todo list
-    is the default for tasks stored without a list.
+    is the default for tasks stored without a list. Without `reminders`, no Shortcut runs.
     """
 
     url: str
     token_env: str
     todo_lists: tuple[TodoListConfig, ...]
     notify_entities: tuple[str, ...]
+    reminders: RemindersConfig | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -131,6 +148,9 @@ def load(path: Path, env: Mapping[str, str] = os.environ) -> Config:
     entities = [todo.entity for todo in config.home_assistant.todo_lists]
     if not entities or len(set(entities)) != len(entities):
         raise ConfigError("[home_assistant] todo_lists: give one or more lists, each entity once")
+    reminders = config.home_assistant.reminders
+    if reminders is not None and not set(reminders.todo_lists) <= set(entities):
+        raise ConfigError("[home_assistant.reminders] todo_lists: use lists from todo_lists")
     secret_names = (config.home_assistant.token_env, config.llm.api_key_env)
     missing = [name for name in secret_names if name is not None and not env.get(name)]
     if missing:
