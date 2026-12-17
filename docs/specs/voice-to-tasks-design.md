@@ -32,7 +32,7 @@ Home Concierge does not need a spoken reply. The pipeline still has a TTS engine
 | `home-concierge dispatch` | LXC | Adds the todo item and sends the notification through the Home Assistant API |
 | Redis | LXC | Streams between `serve`, `extract` and `dispatch` |
 | SQLite | LXC | Durable state of every step |
-| LLM endpoint | OpenCode Go (cloud) or a local llama.cpp server | Task extraction, through an OpenAI-compatible chat completions API |
+| LLM endpoint | A local llama.cpp server (default) or OpenCode (cloud) | Task extraction, through an OpenAI-compatible chat completions API |
 
 ## 4. Data flow
 
@@ -209,14 +209,14 @@ Model selection at startup:
 
 Providers:
 
-- **`opencode`** (OpenCode Go, default): `GET <base_url>/models` with `Authorization: Bearer <key>`. Base URL `https://opencode.ai/inference/go/v1`. Keep a model only if `type == "chat"`, `recommended_api == "chat-completions"` and `capabilities.structured_output` is true. The URL is `api["chat-completions"].base_url + "/chat/completions"`, for example `https://opencode.ai/inference/go/openai/v1/chat/completions`. Models that use `/responses` or `/messages` are removed by this filter. Chat completions requests must have the header `x-opencode-session` with a stable ID for each conversation, else OpenCode Go answers HTTP 400 `MissingSessionID`. Each transcription is one conversation and gets a new UUID. All requests send `User-Agent: home-concierge`; Cloudflare in front of opencode.ai blocks the default `Python-urllib` agent. OpenCode Go is designed for coding agents and its traffic is monitored for abuse; this use was accepted on 2026-12-13.
-- **`llamacpp`** (local `llama-server`): `GET <base_url>/models`, no API key. The reply has only the model `id`, so the URL is `<base_url>/chat/completions` for each model. Base URL `http://<host>:8080/v1`.
+- **`opencode`** (OpenCode Go, cloud alternative): `GET <base_url>/models` with `Authorization: Bearer <key>`. Base URL `https://opencode.ai/inference/go/v1`. Keep a model only if `type == "chat"`, `recommended_api == "chat-completions"` and `capabilities.structured_output` is true. The URL is `api["chat-completions"].base_url + "/chat/completions"`, for example `https://opencode.ai/inference/go/openai/v1/chat/completions`. Models that use `/responses` or `/messages` are removed by this filter. Chat completions requests must have the header `x-opencode-session` with a stable ID for each conversation, else OpenCode Go answers HTTP 400 `MissingSessionID`. Each transcription is one conversation and gets a new UUID. All requests send `User-Agent: home-concierge`; Cloudflare in front of opencode.ai blocks the default `Python-urllib` agent. OpenCode Go is designed for coding agents and its traffic is monitored for abuse; this use was accepted on 2026-12-13.
+- **`llamacpp`** (local `llama-server`, default): `GET <base_url>/models`, no API key. The reply has only the model `id`, so the URL is `<base_url>/chat/completions` for each model. Base URL `http://<host>:8080/v1`.
 
 To add a provider, add one module with a class that matches `Provider` and one entry in `PROVIDERS`.
 
 Request JSON output with `response_format` `json_schema` (strict). The schema is also described in the prompt. OpenCode models without structured output are filtered out, and `llama-server` supports `json_schema`, so there is no `json_object` fallback. Always validate the reply in Home Concierge; text around the JSON object, such as a Markdown code fence, is ignored.
 
-Privacy: with OpenCode Go, the transcript text leaves the home network. The audio does not; it stays in the LXC.
+Privacy: with llama.cpp (default), the transcript text stays in the home network. With OpenCode Go, the text leaves the home network. The audio always stays in the LXC.
 
 ## 8. Dispatch (`dispatch`)
 
@@ -320,10 +320,10 @@ compute_type = "int8"
 beam_size = 5
 
 [llm]
-provider = "opencode"                              # or "llamacpp"
-base_url = "https://opencode.ai/inference/go/v1"   # llamacpp: "http://<host>:8080/v1"
-model = "<model id from /models>"                  # optional; first model when omitted
-api_key_env = "OPENCODE_API_KEY"                   # omit for llamacpp
+provider = "llamacpp"                              # or "opencode"
+base_url = "http://<host>:8080/v1"                 # opencode: "https://opencode.ai/inference/go/v1"
+# model = "<model id from /models>"                # optional; first model when omitted
+# api_key_env = "OPENCODE_API_KEY"                 # opencode only
 timeout_s = 30
 
 [home_assistant]
@@ -373,16 +373,6 @@ Save the audio of each voice command on disk. After each new file, delete the ol
 - Failures after the transcript also send a failure notification (section 9).
 - Logs go to stdout/stderr. Never log the token.
 
-## 14. Decisions
-
-Decisions (2026-12-10):
-
-1. **Home Assistant STT:** the Whisper app is stopped. Home Concierge is the only STT engine.
-2. **Failure feedback:** failures and "no task found" send a notification (section 9).
-3. **LLM:** provider classes that match one `Provider` protocol (section 7); OpenCode Go by default, local llama.cpp as the alternative. Provider and model are set in the TOML config. Ollama is not used.
-4. **Notifications:** one notification for each task.
-5. **Transcript to Home Assistant** (2026-12-11): `serve` sends the real transcript back, not an empty text. An Assist pipeline must have a conversation agent, so Home Assistant still matches intents in each transcript. "Turn on the light" turns the light on. A task command matches no intent, so Home Assistant logs "no intent match" and the satellite LED shows an error. This is accepted: an empty text also shows an error, and the real text keeps the pipeline debug view useful. The task flow does not depend on the conversation agent.
-
 ## 15. Project layout
 
 ```text
@@ -408,10 +398,7 @@ home-concierge/
                    opencode.py, llamacpp.py
   tests/
   docs/specs/
-  home-concierge-clj/   legacy code, to be archived or removed
 ```
-
-Add a package only when its first module is written. Split `wyoming_stt.py` only when a second STT provider is added.
 
 ## 16. Testing
 
@@ -434,21 +421,7 @@ Add a package only when its first module is written. Split `wyoming_stt.py` only
 - Run `home-concierge run` as one systemd unit, `deploy/home-concierge.service`. It runs `migrate` before each start and restarts on failure.
 - Config in `/etc/home-concierge/config.toml` (`HOME_CONCIERGE_CONFIG`). Home Assistant token and LLM API key in `/etc/home-concierge/env` (mode `600`, `EnvironmentFile=`). See section 11.
 
-## 18. Status and implementation order
-
-1. Root uv project, CLI and `serve` with faster-whisper. **Done.**
-2. TOML config, `config.example.toml` and secret resolution. **Done.** `serve` reads the `[stt]` section.
-3. SQLite migrations. **Done.** Record functions were added in step 5.
-4. Redis message contracts. **Done.** `publish` was added in step 5; the consumer group functions come with `extract` in step 6.
-5. `serve` sink: audio storage, retention, record functions, `transcriptions` stream. **Done.** Checked locally with a real Redis and the `tiny` model.
-6. `extract` worker with the `opencode` and `llamacpp` providers and failure notifications. **Done.** Checked locally with Redis and fake LLM and Home Assistant servers; not yet checked with the real OpenCode Go API.
-7. `dispatch` worker: todo item, success and failure notifications. **Done.** Checked locally with Redis, `extract` and `dispatch` together, and fake LLM and Home Assistant servers.
-8. `run` and `status` commands. **Done.** Checked locally: `run` with the `tiny` model, a WAV file, Redis and fake LLM and Home Assistant servers, then `status`.
-9. End-to-end check: voice command → todo item + notification. **Done on the Mac** (2026-12-13): Atom Echo → HA pipeline "Home Concierge (Mac)" → `run` on the Mac → OpenCode Go (`deepseek-v4.1-flash`) → `todo.shopping_list` + iPhone notification; 4 commands, 4 tasks, no failures. Still to do in the LXC.
-10. Uninstall the Home Assistant Whisper app (stopped on 2026-12-10). Optional: stop openWakeWord, because the satellite detects the wake word on the device.
-11. Archive or remove `home-concierge-clj`.
-
-## 19. Non-goals for the first version
+## 18. Non-goals for the first version
 
 - No spoken reply from Home Concierge (the satellite speaks only the conversation agent's reply).
 - No wake-word detection and no VAD in Home Concierge.

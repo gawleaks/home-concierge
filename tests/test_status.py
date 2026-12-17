@@ -15,7 +15,7 @@ def _config(tmp_path: Path) -> config.Config:
     path.write_text(
         EXAMPLE.read_text()
         .replace("data/home-concierge.db", str(tmp_path / "home.db"))
-        .replace("https://opencode.ai/inference/go/v1", "http://127.0.0.1:9/v1")
+        .replace("http://localhost:8080/v1", "http://127.0.0.1:9/v1")
         .replace("http://homeassistant.local:8123", "http://127.0.0.1:9")
     )
     return config.load(path, ENV)

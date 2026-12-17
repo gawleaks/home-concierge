@@ -36,7 +36,8 @@ def _load_text(tmp_path: Path, text: str, env: dict[str, str] = SECRETS) -> conf
 def test_example_config_is_valid() -> None:
     loaded = config.load(EXAMPLE, SECRETS)
 
-    assert loaded.llm.provider == "opencode"
+    assert loaded.llm.provider == "llamacpp"
+    assert loaded.llm.api_key_env is None
     assert loaded.llm.timeout_s == 30.0
     assert loaded.database.path == Path("data/home-concierge.db")
     assert loaded.home_assistant.notify_entities == ("notify.my_iphone",)

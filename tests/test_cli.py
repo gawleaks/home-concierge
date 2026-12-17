@@ -73,9 +73,7 @@ def test_migrate_applies_once(tmp_path: Path) -> None:
 def test_extract_reports_provider_error(tmp_path: Path) -> None:
     config_file = tmp_path / "config.toml"
     config_file.write_text(
-        EXAMPLE.read_text()
-        .replace('provider = "opencode"', 'provider = "llamacpp"')
-        .replace("https://opencode.ai/inference/go/v1", "http://127.0.0.1:9/v1")
+        EXAMPLE.read_text().replace("http://localhost:8080/v1", "http://127.0.0.1:9/v1")
     )
     env = {"OPENCODE_API_KEY": "key", "HOME_ASSISTANT_TOKEN": "token"}
 
