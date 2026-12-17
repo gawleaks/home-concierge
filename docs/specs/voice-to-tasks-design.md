@@ -430,8 +430,8 @@ Add a package only when its first module is written. Split `wyoming_stt.py` only
 
 ## 17. Deployment
 
-- Install with `uv sync` in the LXC.
-- Run `home-concierge run`, or `serve`, `extract` and `dispatch` as separate systemd units.
+- Install with `uv sync` in the LXC. Step-by-step install and update: `README.md`, section "Install in the LXC".
+- Run `home-concierge run` as one systemd unit, `deploy/home-concierge.service`. It runs `migrate` before each start and restarts on failure.
 - Config in `/etc/home-concierge/config.toml` (`HOME_CONCIERGE_CONFIG`). Home Assistant token and LLM API key in `/etc/home-concierge/env` (mode `600`, `EnvironmentFile=`). See section 11.
 
 ## 18. Status and implementation order

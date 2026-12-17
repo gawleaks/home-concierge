@@ -1,0 +1,23 @@
+# Home Concierge in the LXC: STT server, extract and dispatch in one process.
+# Install: README.md, section "Install in the LXC".
+[Unit]
+Description=Home Concierge (voice commands to tasks)
+Wants=network-online.target
+After=network-online.target redis-server.service
+Requires=redis-server.service
+
+[Service]
+User=home-concierge
+WorkingDirectory=/var/lib/home-concierge
+Environment=HOME_CONCIERGE_CONFIG=/etc/home-concierge/config.toml
+EnvironmentFile=/etc/home-concierge/env
+# Python output goes to the journal at once, not in blocks.
+Environment=PYTHONUNBUFFERED=1
+ExecStartPre=/opt/home-concierge/.venv/bin/home-concierge migrate
+ExecStart=/opt/home-concierge/.venv/bin/home-concierge run
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target
