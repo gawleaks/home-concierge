@@ -26,7 +26,7 @@ Home Concierge does not need a spoken reply. The pipeline still has a TTS engine
 | Component | Where it runs | Function |
 |-----------|---------------|----------|
 | M5Stack Atom Echo | on the network (ESPHome) | Detects the wake word on the device, records the voice command, sends audio to Home Assistant |
-| Home Assistant | HAOS VM, 192.168.178.40 | Runs the Assist pipeline, calls the STT server, keeps the todo lists, sends notifications |
+| Home Assistant | HAOS VM, `homeassistant.local` | Runs the Assist pipeline, calls the STT server, keeps the todo lists, sends notifications |
 | `home-concierge serve` | LXC | Wyoming STT server (faster-whisper) |
 | `home-concierge extract` | LXC | Finds tasks in a transcript (LLM) |
 | `home-concierge dispatch` | LXC | Adds the todo item and sends the notification through the Home Assistant API |
@@ -259,7 +259,7 @@ One notification for each task. All notifications use `notify.send_message` to t
 Apple Reminders has no public API, and since iOS 13 it does not sync through CalDAV, so Home Assistant cannot add a reminder. An iOS Shortcut on the iPhone adds it. The user starts the Shortcut by tapping the notification.
 
 - Used when `[home_assistant.reminders]` is in the config and the item was added to one of its `todo_lists`. Other lists and failures keep `notify.send_message`.
-- `dispatch` calls `notify.<notify_service>` (for example `notify.mobile_app_iphone_gawleaks`): `notify.send_message` does not accept `data`. The message is the same "Added to ..." text, and `data.shortcut` is `{"name": <shortcut>, "input": "text", "text": <JSON>}`. The JSON is `{"text": <task text>, "due": "YYYY-MM-DD HH:MM"}`; `due` is missing when the task has no date, and a date without a time gets `default_time` (07:00).
+- `dispatch` calls `notify.<notify_service>` (for example `notify.mobile_app_my_iphone`): `notify.send_message` does not accept `data`. The message is the same "Added to ..." text, and `data.shortcut` is `{"name": <shortcut>, "input": "text", "text": <JSON>}`. The JSON is `{"text": <task text>, "due": "YYYY-MM-DD HH:MM"}`; `due` is missing when the task has no date, and a date without a time gets `default_time` (07:00).
 - The `dispatch_attempts` target is `notify.<notify_service>`. After the Shortcut runs, the Companion app fires `ios.shortcut_run` with `status` and `error`; `dispatch` does not read it.
 - The Shortcut "Dodaj przypomnienie" (iOS 27): Get Dictionary from the Shortcut Input; get `text` and `due`; if `due` has any value, Get Dates from `due` and Add New Reminder with Alert, trigger type date (not "Godzina", which keeps only the time), value = the dates; otherwise Add New Reminder without an alert.
 
@@ -327,9 +327,9 @@ api_key_env = "OPENCODE_API_KEY"                   # omit for llamacpp
 timeout_s = 30
 
 [home_assistant]
-url = "http://192.168.178.40:8123"
+url = "http://homeassistant.local:8123"
 token_env = "HOME_ASSISTANT_TOKEN"
-notify_entities = ["notify.iphone_gawleaks"]
+notify_entities = ["notify.my_iphone"]
 
 # The LLM chooses a list for each task by its description. The first list is the default.
 [[home_assistant.todo_lists]]

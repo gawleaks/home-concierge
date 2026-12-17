@@ -39,13 +39,13 @@ def test_example_config_is_valid() -> None:
     assert loaded.llm.provider == "opencode"
     assert loaded.llm.timeout_s == 30.0
     assert loaded.database.path == Path("data/home-concierge.db")
-    assert loaded.home_assistant.notify_entities == ("notify.iphone_gawleaks",)
+    assert loaded.home_assistant.notify_entities == ("notify.my_iphone",)
     assert [t.entity for t in loaded.home_assistant.todo_lists] == [
         "todo.powiadomienia",
         "todo.shopping_list",
     ]
     assert loaded.home_assistant.reminders == config.RemindersConfig(
-        notify_service="mobile_app_iphone_gawleaks",
+        notify_service="mobile_app_my_iphone",
         todo_lists=("todo.powiadomienia",),
         shortcut="Dodaj przypomnienie",
         default_time=time(7, 0),

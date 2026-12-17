@@ -88,7 +88,7 @@ def test_extract_reports_provider_error(tmp_path: Path) -> None:
 def test_dispatch_reports_home_assistant_error(tmp_path: Path) -> None:
     config_file = tmp_path / "config.toml"
     config_file.write_text(
-        EXAMPLE.read_text().replace("http://192.168.178.40:8123", "http://127.0.0.1:9")
+        EXAMPLE.read_text().replace("http://homeassistant.local:8123", "http://127.0.0.1:9")
     )
     env = {"OPENCODE_API_KEY": "key", "HOME_ASSISTANT_TOKEN": "token"}
 

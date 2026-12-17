@@ -34,9 +34,9 @@ api_key_env = "OPENCODE_API_KEY"                   # omit for llamacpp
 timeout_s = 30
 
 [home_assistant]
-url = "http://192.168.178.40:8123"
+url = "http://homeassistant.local:8123"
 token_env = "HOME_ASSISTANT_TOKEN"
-notify_entities = ["notify.iphone_gawleaks"]
+notify_entities = ["notify.my_iphone"]
 
 # The LLM chooses a list for each task by its description. The first list is the default.
 [[home_assistant.todo_lists]]
@@ -51,7 +51,7 @@ description = "Things to buy: food, household and shop items"
 # action notify.<notify_service>. Tapping it runs the iOS Shortcut, which adds an Apple Reminder.
 # A task with a date and no time gets an alert at default_time. Omit the section to turn it off.
 [home_assistant.reminders]
-notify_service = "mobile_app_iphone_gawleaks"
+notify_service = "mobile_app_my_iphone"
 todo_lists = ["todo.powiadomienia"]
 shortcut = "Dodaj przypomnienie"
 default_time = 07:00:00
