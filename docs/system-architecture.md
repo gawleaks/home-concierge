@@ -31,6 +31,43 @@ Home Concierge does not need a spoken reply. The pipeline still has a TTS engine
 | SQLite | LXC | Durable state of every step |
 | LLM endpoint | A local llama.cpp server (default) or OpenCode (cloud) | Task extraction, through an OpenAI-compatible chat completions API |
 
+Where each component runs and how the components connect. Dashed arrows are optional or failure paths. Dashed lines to SQLite show which parts write state.
+
+```mermaid
+%%{init: {'theme': 'default'}}%%
+flowchart LR
+    E[Atom Echo<br/>wake word, mic]
+    subgraph haos[HAOS VM]
+        HA[Home Assistant<br/>Assist pipeline]
+        T[(Todo lists)]
+    end
+    subgraph lxc[Proxmox LXC]
+        S[serve<br/>Wyoming STT, faster-whisper]
+        RT[[Redis<br/>transcriptions stream]]
+        X[extract]
+        RK[[Redis<br/>tasks stream]]
+        D[dispatch]
+        DB[(SQLite<br/>state of every step)]
+    end
+    L[LLM<br/>llama.cpp or OpenCode]
+    subgraph phone[iPhone]
+        P[HA app<br/>notification]
+        AR[Apple Reminders]
+    end
+
+    E -- audio --> HA
+    HA <-- Wyoming --> S
+    S --> RT --> X
+    X <-- chat completions --> L
+    X --> RK --> D
+    D -- todo.add_item --> T
+    D -- notify --> HA
+    X -. failure notify .-> HA
+    HA -- push --> P
+    P -. tap: Shortcut .-> AR
+    S & X & D -.- DB
+```
+
 ## 4. Data flow
 
 Sequence of one voice command, with the failure branches. The arrows after the note are asynchronous: Home Assistant does not wait for them.

@@ -4,7 +4,9 @@ Home Assistant voice commands converted into To-do tasks and reminders.
 
 ## How it works
 
-Check 
+![Voice command flow: Atom Echo, Home Assistant, serve (speech to text), extract with the LLM, dispatch, back to Home Assistant, then iPhone](./docs/voice-flow.svg)
+
+Check [system architecture overview](./docs/system-architecture.md) for some text and visuals.
 
 ## Run
 
