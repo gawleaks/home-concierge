@@ -1,6 +1,10 @@
 # Home Concierge
 
-Home Assistant voice commands to tasks. The legacy Clojure/Python code is in `home-concierge-clj/`.
+Home Assistant voice commands converted into To-do tasks and reminders.
+
+## How it works
+
+Check 
 
 ## Run
 

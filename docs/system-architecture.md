@@ -2,12 +2,12 @@
 
 ## 1. Goal
 
-A user speaks a command to a voice satellite, for example *"Dodaj mleko do listy zakupów"* ("Add milk to the shopping list"). Home Concierge changes the speech to text, finds the tasks in the text, adds each task to a Home Assistant todo list and sends a Home Assistant notification.
+A user speaks a command to a voice satellite, for example *"Dodaj mleko do listy zakupów"* ("Add milk to the shopping list"). Home Concierge changes the speech to text, finds the tasks in the text, adds each task to a Home Assistant todo list and sends a Home Assistant notification. For a list configured for reminders, the notification also carries iOS Shortcut data; when the user taps it, the Shortcut adds the task to Apple Reminders on the iPhone (section 9).
 
 A successful run gives the user two results:
 
 1. a new item in the Home Assistant todo list;
-2. a Home Assistant notification that tells which item was added.
+2. a Home Assistant notification that tells which item was added. For a reminders list, tapping it also adds an Apple Reminder, with an alert when the task has a date.
 
 Home Concierge does not need a spoken reply. The pipeline still has a TTS engine (Piper), because Home Assistant requires one for ESPHome satellites (section 10); the satellite speaks only the conversation agent's reply.
 
@@ -16,10 +16,7 @@ Home Concierge does not need a spoken reply. The pipeline still has a TTS engine
 - Home Concierge runs in a Proxmox LXC with approximately 4 GB RAM.
 - Home Assistant and the voice satellite do wake-word detection and end-of-speech detection. Home Concierge does neither.
 - Audio comes from Home Assistant over the Wyoming protocol. Home Concierge is the speech-to-text (STT) server that Home Assistant connects to.
-- Python 3.12, uv, ruff, pyright, pytest.
-- Prefer functional Python style where practical.
-- The agent does not run git commands. The user manages git.
-- Secrets come from environment variables, never from config files.
+- Python 3.14, uv, ruff, pyright, pytest.
 
 ## 3. Components
 
@@ -339,6 +336,15 @@ description = "Everything that is not shopping: appointments, calls, errands, re
 [[home_assistant.todo_lists]]
 entity = "todo.shopping_list"
 description = "Things to buy: food, household and shop items"
+
+# Optional. For a task added to these lists, the success notification goes to the Companion app
+# action notify.<notify_service>. Tapping it runs the iOS Shortcut, which adds an Apple Reminder.
+# A task with a date and no time gets an alert at default_time. Omit the section to turn it off.
+[home_assistant.reminders]
+notify_service = "mobile_app_my_iphone"
+todo_lists = ["todo.powiadomienia"]
+shortcut = "Dodaj przypomnienie"
+default_time = 07:00:00
 ```
 
 ## 12. Storage
